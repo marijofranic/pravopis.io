@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pravopis.io — aplikacija</title>
+  <style>
+    :root{--ink:#111;--paper:#fff;--soft:#f4f4f1;--line:#d8d8d2;--muted:#686863}
+    *{box-sizing:border-box} body{margin:0;font-family:Georgia,"Times New Roman",serif;background:var(--paper);color:var(--ink)}
+    button,textarea{font:inherit} button{cursor:pointer}
+    .topbar{height:58px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 18px}
+    .brand{font-weight:bold}.brand span{font-family:monospace;font-size:12px}.home{margin-left:auto}
+    .btn{border:1px solid var(--line);background:#fff;border-radius:3px;padding:8px 11px;font-family:monospace;font-size:12px}
+    .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+    .shell{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:calc(100vh - 58px)}
+    .editor{padding:44px clamp(20px,7vw,100px);overflow:auto}.title{border:0;border-bottom:1px solid transparent;outline:0;width:min(760px,100%);font-size:22px;padding:8px 0}.title:focus{border-bottom-color:var(--line)}
+    textarea{width:min(760px,100%);min-height:calc(100vh - 170px);resize:none;border:0;outline:0;font-size:20px;line-height:1.75;color:var(--ink);padding:22px 0}
+    .panel{border-left:1px solid var(--line);padding:18px;overflow:auto;background:#fbfbf9}.panel h2{font-family:monospace;font-size:13px;text-transform:uppercase;margin:0 0 16px}
+    .summary{font-family:monospace;font-size:12px;color:var(--muted);margin-bottom:14px}.issue{border:1px solid var(--line);border-radius:4px;padding:12px;margin-bottom:9px;background:#fff}.issue-title{font-family:monospace;font-size:11px;color:var(--muted);text-transform:uppercase}.issue-body{margin:7px 0 11px}.word{font-family:monospace}.old{text-decoration:line-through;color:var(--muted)}.new{font-weight:bold;margin-left:6px}.issue-actions{display:flex;gap:7px}.empty{text-align:center;color:var(--muted);padding:80px 16px;font-style:italic}
+    @media(max-width:800px){.shell{grid-template-columns:1fr}.panel{position:fixed;right:0;bottom:0;width:100%;height:42vh;border-left:0;border-top:1px solid var(--line);z-index:3}.editor{padding:24px 18px 44vh}.topbar{position:relative}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">P <span>Pravopis.io</span></div>
+    <a class="home btn" href="/">Početna</a>
+  </header>
+  <main class="shell">
+    <section class="editor">
+      <input id="title" class="title" value="Bez naslova" aria-label="Naslov dokumenta" />
+      <textarea id="text" spellcheck="false" placeholder="Počnite pisati ili zalijepite tekst…"></textarea>
+    </section>
+    <aside class="panel">
+      <h2>Prijedlozi</h2>
+      <div id="summary" class="summary"></div>
+      <div id="issues"></div>
+    </aside>
+  </main>
+<script>
+const text=document.getElementById('text'),issuesEl=document.getElementById('issues'),summary=document.getElementById('summary');
+let suggestions=[];
+const rules=[
+  [/\bneznam\b/gi,'ne znam','Niječnica se piše odvojeno od glagola.'],[/\bneznaš\b/gi,'ne znaš','Niječnica se piše odvojeno od glagola.'],[/\bnezna\b/gi,'ne zna','Niječnica se piše odvojeno od glagola.'],
+  [/\bnebi\b/gi,'ne bi','Niječnica se piše odvojeno od glagola.'],[/\bneću\b/gi,'neću','Pravilno.'],[/\bsumljam\b/gi,'sumnjam','Pravopisni oblik: sumnjam.'],[/\buvjek\b/gi,'uvijek','Pravopisni oblik: uvijek.'],
+  [/\bsviet\b/gi,'svijet','Pravopisni oblik: svijet.'],[/\bgreske\b/gi,'greške','Pravopisni oblik: greške.'],[/\bmogucnosti\b/gi,'mogućnosti','Pravopisni oblik: mogućnosti.'],
+  [/\bcesto\b/gi,'često','Pravopisni oblik: često.'],[/\bRijeci\b/g,'Riječi','Pravopisni oblik: Riječi.'],[/\brijeci\b/gi,'riječi','Pravopisni oblik: riječi.'],
+  [/\bvremenski period\b/gi,'razdoblje','"Period" i "vremenski" mogu biti pleonazam.'],[/\bčak štoviše\b/gi,'štoviše','Dovoljno je koristiti jedan pojačivač.'],[/\bno međutim\b/gi,'međutim','Izbjegnite dvostruko povezivanje.']
+];
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function analyze(){
+ const value=text.value, found=[];
+ rules.forEach(([re,replacement,explanation])=>{
+   re.lastIndex=0; let m;
+   while((m=re.exec(value))){if(!found.some(x=>x.start===m.index)){found.push({start:m.index,end:m.index+m[0].length,original:m[0],replacement,explanation})}}
+ });
+ const collapsed=[];let end=-1;
+ found.sort((a,b)=>a.start-b.start).forEach(x=>{if(x.start>=end){collapsed.push(x);end=x.end}});
+ suggestions=collapsed;
+ render();save();
+}
+function render(){
+ summary.textContent=suggestions.length?suggestions.length+' '+(suggestions.length===1?'prijedlog':'prijedloga'):'nema pronađenih prijedloga';
+ if(!suggestions.length){issuesEl.innerHTML='<div class="empty">Tekst je čitljiv i trenutačno nema lokalnih pravopisnih prijedloga.</div>';return}
+ issuesEl.innerHTML=suggestions.map((x,i)=>`<article class="issue"><div class="issue-title">Pravopis / jasnoća</div><div class="issue-body"><span class="old">${escapeHtml(x.original)}</span><span class="new">${escapeHtml(x.replacement)}</span><br>${escapeHtml(x.explanation)}</div><div class="issue-actions"><button class="btn primary" data-accept="${i}">Prihvati</button><button class="btn" data-ignore="${i}">Zanemari</button></div></article>`).join('');
+}
+function save(){localStorage.setItem('pravopis-app',JSON.stringify({title:document.getElementById('title').value,text:text.value}))}
+text.addEventListener('input',()=>{clearTimeout(window.analyzeTimer);window.analyzeTimer=setTimeout(analyze,300)});
+issuesEl.addEventListener('click',e=>{
+ const accept=e.target.closest('[data-accept]'),ignore=e.target.closest('[data-ignore]');
+ if(accept){const i=suggestions[Number(accept.dataset.accept)];text.setRangeText(i.replacement,i.start,i.end,'end');text.dispatchEvent(new Event('input'));analyze();text.focus()}
+ if(ignore){suggestions.splice(Number(ignore.dataset.ignore),1);render()}
+});
+document.getElementById('title').addEventListener('input',save);
+try{const saved=JSON.parse(localStorage.getItem('pravopis-app'));if(saved&&saved.text){text.value=saved.text;document.getElementById('title').value=saved.title||'Bez naslova'}}catch(e){}
+text.addEventListener('paste',()=>setTimeout(analyze,0));
+text.value=text.value||`Ovo je tekst koji ima neke greske. Sviet je pun mogucnosti, ali cesto ne koristimo jezik pravilno. Ponekad sumljam da rijeci uvijek koristimo najjasnije.`;
+analyze();
+</script>
+</body>
+</html>
